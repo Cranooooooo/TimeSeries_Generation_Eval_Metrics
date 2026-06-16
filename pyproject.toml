@@ -16,5 +16,5 @@ dependencies = [
 [project.scripts]
 tsgen-metrics = "tsgen_metrics.__main__:main"
 
-[tool.setuptools]
-packages = ["tsgen_metrics"]
+[tool.setuptools.packages.find]
+include = ["tsgen_metrics*"]

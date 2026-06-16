@@ -33,12 +33,12 @@ def main(argv=None):
                    n_seeds=args.n_seeds, epochs=args.epochs, device=args.device,
                    include_neural=not args.no_neural, verbose=True)
 
-    print(f"\n{'metric':<16}{'value':>12}{'±std':>10}  status")
-    print("-" * 52)
-    for name, m in res["metrics"].items():
+    print(f"\n{'abbrev':<13}{'value':>12}{'±std':>10}  status")
+    print("-" * 56)
+    for key, m in res["metrics"].items():
         std = m.get("std")
         std_s = f"{std:.4f}" if std is not None else ""
-        print(f"{name:<16}{m['value']:>12.5f}{std_s:>10}  {m['status']}")
+        print(f"{m.get('abbrev', key):<13}{m['value']:>12.5f}{std_s:>10}  {m['status']}")
 
     if args.out:
         with open(args.out, "w") as f:

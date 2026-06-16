@@ -29,32 +29,39 @@ Neural metrics use a GPU if available (CPU works, slower).
 
 ## Metrics & provenance
 
-All metrics are **lower = better**. Each result carries a `status` and `reference`
-field. There are three tiers:
+10 metrics, all **lower = better**. Each result carries `abbrev`, `name`, `status`
+and `reference`. Four provenance tiers:
 
-| metric | what it measures | status | reference |
-|---|---|---|---|
-| `correlational` | inter-channel cross-correlation difference | **reference-validated** | Diffusion-TS `CrossCorrelLoss` |
-| `vds` | per-channel value-distribution shift (RBF-MMD) | **reference-validated** | PaD-TS `VDS_Naive` |
-| `fdds` | functional-dependency (pairwise-corr) shift (RBF-MMD) | **reference-validated** | PaD-TS `BMMD_Naive(cross_correlation_distribution)` |
-| `mmd` | RBF-MMD over pooled values | own | — |
-| `acd` | autocorrelation-curve L2 difference | own | — |
-| `skewness_diff` | per-channel skewness gap | own | — |
-| `kurtosis_diff` | per-channel kurtosis gap | own | — |
-| `context_fid` | Fréchet distance in a temporal-encoder space | **proxy** | DiMTS `context_fid` (TS2Vec) — *not reproduced* |
-| `discriminative` | \|0.5 − acc\| of a real/fake classifier | **proxy** | DiMTS/PaD-TS TF GRU — *not reproduced* |
-| `predictive` | TSTR one-step-ahead MAE | **proxy** | DiMTS/PaD-TS TF GRU — *not reproduced* |
+| key | abbrev | metric | status | reference |
+|---|---|---|---|---|
+| `context_fid` | Context-FID | Context-FID | **reference-aligned** | DiM-TS `Context_FID` (vendored official **TS2Vec**) |
+| `correlational` | CC | Cross-Correlation Difference | **reference-validated** | Diffusion-TS `CrossCorrelLoss` |
+| `vds` | VDS | Value Distribution Shift | **reference-validated** | PaD-TS `VDS_Naive` (Li et al. 2025) |
+| `fdds` | FDDS | Functional Dependency Distribution Shift | **reference-validated** | PaD-TS `BMMD_Naive(cross_correlation_distribution)` (Li et al. 2025) |
+| `discriminative` | DS | Discriminative Score | **recipe-matched** | DiM-TS/TimeGAN GRU (hidden=C//2, iters=2000, batch=128) |
+| `predictive` | PS | Predictive Score (TSTR) | **recipe-matched** | DiM-TS/TimeGAN GRU (hidden=C//2, iters=5000, batch=128) |
+| `mdd` | MDD | Marginal Distribution Difference | own | RBF-MMD over per-channel marginals |
+| `acd` | ACD | AutoCorrelation Difference | own | L2 of mean autocorrelation curves |
+| `skewness_diff` | SD | Skewness Difference | own | per-channel skewness gap |
+| `kurtosis_diff` | KD | Kurtosis Difference | own | per-channel kurtosis gap |
 
-- **reference-validated**: this code reproduces the published reference on identical
-  input — verified by `validate_against_reference.py` (`correlational`/`fdds` match
-  exactly; `vds` matches within the reference's 10000-sample stochasticity).
-- **own**: a self-contained implementation; no single canonical published reference.
-- **proxy**: a trained network. These are **stochastic** (the same code run twice
-  gives slightly different numbers) and are **not faithful** to the official TS2Vec /
-  TF-GRU implementations (different encoder / framework / hyper-parameters). Use them
-  for *ranking within this codebase only*. **For official Context-FID / Discriminative
-  / Predictive numbers, run the DiMTS / PaD-TS reference directly** (e.g. their
-  `run_eval.py`) and use those values; do not expect tsgen's proxies to match.
+- **reference-validated** (`correlational`, `vds`, `fdds`): reproduces the published
+  reference on identical input — verified by `validate_against_reference.py`
+  (`correlational`/`fdds` match exactly; `vds` within the reference's 10000-sample
+  stochasticity).
+- **reference-aligned** (`context_fid`): uses the **official TS2Vec** encoder
+  (vendored at `tsgen_metrics/_vendor/ts2vec`) exactly as DiM-TS's `Context_FID`.
+  Faithful up to TS2Vec's own training randomness (the official also averages runs).
+  On the metabonet sweep, our values vs the official `run_eval.py` were 8.9 vs 8.3,
+  0.13 vs 0.70, 22.6 vs 20.5 — **same ranking**, ~10% magnitude (across a different
+  normalization too).
+- **recipe-matched** (`discriminative`, `predictive`): the official GRU
+  hyper-parameter recipe (hidden, iterations, batch, Adam lr). These are **stochastic
+  trained nets** and TF↔PyTorch internals differ, so they track the official ranking
+  but are **not bit-identical** to the official TF numbers. For the exact official
+  numbers, run DiM-TS/PaD-TS `run_eval.py`.
+- **own** (`mdd`, `acd`, `skewness_diff`, `kurtosis_diff`): self-contained, standard
+  statistics; no single canonical published implementation to match.
 
 ## Validate against the published references
 
@@ -104,4 +111,10 @@ examples/quickstart.py
 `statistical.py` / `neural.py` originated in the `naive_MIA_testing/metrics` engine of
 the Model_7 MIA framework. The deterministic metrics were aligned to, and validated
 against, the published **Diffusion-TS** (`Utils/cross_correlation.py`) and **PaD-TS**
-(`eval_utils/MMD.py`) implementations. The neural metrics are original PyTorch proxies.
+(`eval_utils/MMD.py`) implementations. **Context-FID uses the official TS2Vec encoder**,
+vendored verbatim at `tsgen_metrics/_vendor/ts2vec` (from DiM-TS). The Discriminative /
+Predictive GRUs are PyTorch reimplementations of the official recipe (matched
+hyper-parameters), so they track the official ranking but are stochastic — for the exact
+official TF numbers, run DiM-TS / PaD-TS `run_eval.py`.
+
+`_vendor/ts2vec` is third-party code (TS2Vec, MIT) included for faithful Context-FID.

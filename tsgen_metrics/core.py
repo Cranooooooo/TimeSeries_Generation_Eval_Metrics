@@ -33,20 +33,38 @@ import numpy as np
 from . import statistical, neural
 
 # Statistical metrics evaluated over multiple seeds (cheap); mean -> value, +std.
-_STAT_KEYS = ["correlational", "mmd", "acd", "skewness_diff", "kurtosis_diff",
+_STAT_KEYS = ["correlational", "mdd", "acd", "skewness_diff", "kurtosis_diff",
               "vds", "fdds"]
 
+# Per-metric: short name (abbrev), full name, provenance status + reference.
+#   reference-validated : reproduces a published reference exactly on identical input
+#                         (verified by validate_against_reference.py).
+#   reference-aligned   : uses the official implementation (vendored); faithful up to
+#                         that implementation's own training stochasticity.
+#   recipe-matched      : official hyper-parameter recipe, but a stochastic trained
+#                         net with TF<->PyTorch differences -> tracks ranking, not bit-exact.
+#   own                 : self-contained implementation; no single canonical reference.
 PROVENANCE: Dict[str, Dict[str, str]] = {
-    "correlational":  {"status": "reference-validated", "reference": "Diffusion-TS CrossCorrelLoss"},
-    "vds":            {"status": "reference-validated", "reference": "PaD-TS VDS_Naive (RBF-MMD)"},
-    "fdds":           {"status": "reference-validated", "reference": "PaD-TS BMMD_Naive(cross_correlation_distribution)"},
-    "mmd":            {"status": "own", "reference": "none (generic RBF-MMD over pooled values)"},
-    "acd":            {"status": "own", "reference": "none (autocorrelation-curve L2)"},
-    "skewness_diff":  {"status": "own", "reference": "none (per-channel skewness gap)"},
-    "kurtosis_diff":  {"status": "own", "reference": "none (per-channel kurtosis gap)"},
-    "context_fid":    {"status": "proxy", "reference": "DiMTS context_fid (TS2Vec) — NOT reproduced; proxy encoder"},
-    "discriminative": {"status": "proxy", "reference": "DiMTS/PaD-TS TF GRU — NOT reproduced; stochastic torch GRU"},
-    "predictive":     {"status": "proxy", "reference": "DiMTS/PaD-TS TF GRU — NOT reproduced; stochastic torch GRU"},
+    "correlational":  {"abbrev": "CC",   "name": "Cross-Correlation Difference",
+                       "status": "reference-validated", "reference": "Diffusion-TS CrossCorrelLoss"},
+    "mdd":            {"abbrev": "MDD",  "name": "Marginal Distribution Difference",
+                       "status": "own", "reference": "RBF-MMD over per-channel marginal values"},
+    "acd":            {"abbrev": "ACD",  "name": "AutoCorrelation Difference",
+                       "status": "own", "reference": "L2 between mean autocorrelation curves"},
+    "skewness_diff":  {"abbrev": "SD",   "name": "Skewness Difference",
+                       "status": "own", "reference": "per-channel skewness gap"},
+    "kurtosis_diff":  {"abbrev": "KD",   "name": "Kurtosis Difference",
+                       "status": "own", "reference": "per-channel kurtosis gap"},
+    "vds":            {"abbrev": "VDS",  "name": "Value Distribution Shift",
+                       "status": "reference-validated", "reference": "PaD-TS VDS_Naive (Li et al. 2025)"},
+    "fdds":           {"abbrev": "FDDS", "name": "Functional Dependency Distribution Shift",
+                       "status": "reference-validated", "reference": "PaD-TS BMMD_Naive(cross_correlation_distribution) (Li et al. 2025)"},
+    "context_fid":    {"abbrev": "Context-FID", "name": "Context-FID",
+                       "status": "reference-aligned", "reference": "DiM-TS Context_FID (vendored official TS2Vec)"},
+    "discriminative": {"abbrev": "DS",   "name": "Discriminative Score",
+                       "status": "recipe-matched", "reference": "DiM-TS/TimeGAN GRU (hidden=C//2, iters=2000, batch=128)"},
+    "predictive":     {"abbrev": "PS",   "name": "Predictive Score (TSTR)",
+                       "status": "recipe-matched", "reference": "DiM-TS/TimeGAN GRU (hidden=C//2, iters=5000, batch=128)"},
 }
 
 
@@ -72,7 +90,7 @@ def _statistical_suite(real_sub, fake_sub, seed):
     metrics, per_channel = {}, {}
     m = statistical.correlational_score(real_sub, fake_sub)
     per_channel["correlational"] = m.pop("per_channel", None); metrics["correlational"] = m
-    metrics["mmd"] = statistical.mmd_rbf(real_sub, fake_sub, seed=seed)
+    metrics["mdd"] = statistical.mmd_rbf(real_sub, fake_sub, seed=seed)  # Marginal Distribution Difference (RBF-MMD)
     m = statistical.autocorrelation_difference(real_sub, fake_sub)
     per_channel["acd"] = m.pop("per_channel", None); metrics["acd"] = m
     m = statistical.skewness_difference(real_sub, fake_sub)
@@ -144,17 +162,21 @@ def evaluate(real: np.ndarray,
     if verbose:
         print(f"[tsgen] statistical done ({time.time()-t0:.1f}s)")
 
-    # neural (proxy, GPU) — optional
+    # neural (GPU) — optional. These use their own faithful/official defaults
+    # (TS2Vec for Context-FID; official GRU iterations for DS/PS), so `epochs`
+    # is intentionally not forwarded.
     if include_neural:
-        metrics["context_fid"] = neural.context_fid(real_sub, fake_sub, str(dev), epochs=max(epochs, 1), seed=seed)
-        metrics["discriminative"] = neural.discriminative_score(real_sub, fake_sub, str(dev), epochs=epochs, seed=seed)
-        metrics["predictive"] = neural.predictive_score(real_sub, fake_sub, str(dev), epochs=epochs, seed=seed)
+        metrics["context_fid"] = neural.context_fid(real_sub, fake_sub, str(dev), seed=seed)
+        metrics["discriminative"] = neural.discriminative_score(real_sub, fake_sub, str(dev), seed=seed)
+        metrics["predictive"] = neural.predictive_score(real_sub, fake_sub, str(dev), seed=seed)
         if verbose:
             print(f"[tsgen] neural done ({time.time()-t0:.1f}s)")
 
-    # attach provenance
-    for name, m in metrics.items():
-        prov = PROVENANCE.get(name, {})
+    # attach abbrev / full name / provenance to every metric
+    for key, m in metrics.items():
+        prov = PROVENANCE.get(key, {})
+        m["abbrev"] = prov.get("abbrev", key)
+        m["name"] = prov.get("name", key)
         m["status"] = prov.get("status", "own")
         m["reference"] = prov.get("reference", "none")
 
