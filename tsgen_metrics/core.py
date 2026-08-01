@@ -13,7 +13,7 @@ Computes 10 metrics (all LOWER = better). Provenance per metric — see PROVENAN
         vds            -> PaD-TS eval_utils/MMD.py (VDS_Naive)
         fdds           -> PaD-TS eval_utils/MMD.py (BMMD_Naive o cross_correlation_distribution)
   * Own implementation, no single canonical published reference:
-        mmd, acd, skewness_diff, kurtosis_diff
+        mdd (Windowed MMD), acd, skewness_diff, kurtosis_diff
   * Proxy (trained nets; stochastic and NOT faithful to the official TS2Vec/TF-GRU
     implementations — use them for ranking within this code, not to match official
     numbers; for official values run the DiMTS/PaD-TS reference directly):
@@ -47,8 +47,8 @@ _STAT_KEYS = ["correlational", "mdd", "acd", "skewness_diff", "kurtosis_diff",
 PROVENANCE: Dict[str, Dict[str, str]] = {
     "correlational":  {"abbrev": "CC",   "name": "Cross-Correlation Difference",
                        "status": "reference-validated", "reference": "Diffusion-TS CrossCorrelLoss"},
-    "mdd":            {"abbrev": "MDD",  "name": "Marginal Distribution Difference",
-                       "status": "own", "reference": "RBF-MMD over per-channel marginal values"},
+    "mdd":            {"abbrev": "MDD",  "name": "Windowed MMD",
+                       "status": "own", "reference": "RBF-MMD^2 over flattened windows (median-heuristic bandwidth)"},
     "acd":            {"abbrev": "ACD",  "name": "AutoCorrelation Difference",
                        "status": "own", "reference": "L2 between mean autocorrelation curves"},
     "skewness_diff":  {"abbrev": "SD",   "name": "Skewness Difference",
@@ -90,7 +90,7 @@ def _statistical_suite(real_sub, fake_sub, seed):
     metrics, per_channel = {}, {}
     m = statistical.correlational_score(real_sub, fake_sub)
     per_channel["correlational"] = m.pop("per_channel", None); metrics["correlational"] = m
-    metrics["mdd"] = statistical.mmd_rbf(real_sub, fake_sub, seed=seed)  # Marginal Distribution Difference (RBF-MMD)
+    metrics["mdd"] = statistical.mmd_rbf(real_sub, fake_sub, seed=seed)  # MDD = Windowed MMD (whole-window RBF-MMD^2)
     m = statistical.autocorrelation_difference(real_sub, fake_sub)
     per_channel["acd"] = m.pop("per_channel", None); metrics["acd"] = m
     m = statistical.skewness_difference(real_sub, fake_sub)

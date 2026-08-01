@@ -40,7 +40,7 @@ and `reference`. Four provenance tiers:
 | `fdds` | FDDS | Functional Dependency Distribution Shift | **reference-validated** | PaD-TS `BMMD_Naive(cross_correlation_distribution)` (Li et al. 2025) |
 | `discriminative` | DS | Discriminative Score | **recipe-matched** | DiM-TS/TimeGAN GRU (hidden=C//2, iters=2000, batch=128) |
 | `predictive` | PS | Predictive Score (TSTR) | **recipe-matched** | DiM-TS/TimeGAN GRU (hidden=C//2, iters=5000, batch=128) |
-| `mdd` | MDD | Marginal Distribution Difference | own | RBF-MMD over per-channel marginals |
+| `mdd` | MDD | Windowed MMD | own | RBF-MMD² over flattened windows (median-heuristic bandwidth) |
 | `acd` | ACD | AutoCorrelation Difference | own | L2 of mean autocorrelation curves |
 | `skewness_diff` | SD | Skewness Difference | own | per-channel skewness gap |
 | `kurtosis_diff` | KD | Kurtosis Difference | own | per-channel kurtosis gap |

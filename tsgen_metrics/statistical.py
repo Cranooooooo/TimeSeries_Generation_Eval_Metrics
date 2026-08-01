@@ -97,7 +97,8 @@ def _rbf_mmd2(x: np.ndarray, y: np.ndarray, gamma: float) -> float:
 
 def mmd_rbf(real: np.ndarray, fake: np.ndarray, max_n: int = 1000,
             seed: int = 0) -> dict:
-    """Maximum Mean Discrepancy (RBF kernel) between real and generated.
+    """Windowed MMD (metric key ``mdd``): RBF-kernel Maximum Mean Discrepancy
+    between real and generated, computed over whole flattened windows.
 
     Each window is flattened to a (T*C,) vector; we subsample up to ``max_n``
     windows per side, pick the RBF bandwidth via the median-heuristic on the
